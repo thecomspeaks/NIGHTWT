@@ -41,15 +41,7 @@ body.slip .sheet th{font-size:6pt;height:5.5mm;padding:.3mm}
 body.slip .sheet td{height:7.5mm;padding:.3mm}body.slip .sheet td.blank{min-width:14mm}
 </style></head><body><main>
 <h1>Jos Alukkas Tenkasi Report</h1>
-<div id="controls" style="margin:12px 0;padding:12px;background:#fff;border:1px solid #ccc;border-radius:8px">
-  <label style="display:inline-flex;align-items:center;gap:8px;font-weight:bold"><input id="autoToggle" type="checkbox" checked> Auto Detection (ON)</label>
-  <button id="folderBtn" type="button">Select Downloads Folder</button>
-  <div id="manualArea" style="display:none;margin-top:12px">
-    <b>Manual Upload</b><br><small>Select Sales &amp; Sales Return and Cash Register PDFs.</small><br>
-    <input id="files" type="file" accept=".pdf,application/pdf" multiple>
-  </div>
-  <div id="autoHint" style="font-size:13px;margin-top:8px">Automatic detection is ON. Select your Downloads folder to begin.</div>
-</div>
+<label id="drop">Tap to choose both PDFs, or drop them here<br><small>Sales &amp; Sales Return + Cash Register</small><br><input id="files" type="file" accept=".pdf" multiple></label>
 <div id="status"></div><div id="out"></div>
 </main>
 <div id="slip"></div><style id="page"></style>
@@ -226,61 +218,17 @@ function show(){
     const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();document.execCommand('copy');a.remove();b.textContent='Copied';});
 }
 async function load(files){
-  const msg=[];let nextSales=null,nextCash=null;$('status').textContent='Reading PDFs…';
+  const msg=[];$('status').textContent='Reading…';
   for(const f of files){
     try{const l=await readLines(f),all=l.join('\n');
-      if(/CASH REGISTER/i.test(all)){nextCash=parseCash(l);msg.push('Cash Register detected');}
-      else if(/Sales ?& ?Sales ?Return/i.test(all)){nextSales=parseSales(l);msg.push('Sales & Sales Return detected');}
-      else msg.push('Unrecognised PDF ignored');
-    }catch(e){msg.push('Could not read a PDF');}
+      if(/CASH REGISTER/i.test(all)){cash=parseCash(l);msg.push('Cash register: '+f.name);}
+      else if(/Sales ?& ?Sales ?Return/i.test(all)){sales=parseSales(l);msg.push('Sales report: '+f.name);}
+      else msg.push('Not recognised: '+f.name);
+    }catch(e){msg.push('Could not read '+f.name);}
   }
-  if(nextSales) sales=nextSales;if(nextCash) cash=nextCash;
   $('status').textContent=msg.join(' | ');show();
 }
-
-// Automatic Downloads-folder detection (Chromium File System Access API).
-let downloadsHandle=null,scanBusy=false,lastPairKey='';
-const DB_NAME='tenkasi-report-settings',DB_STORE='handles';
-function openHandleDB(){return new Promise((resolve,reject)=>{const q=indexedDB.open(DB_NAME,1);q.onupgradeneeded=()=>q.result.createObjectStore(DB_STORE);q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error);});}
-async function saveFolderHandle(h){const db=await openHandleDB();return new Promise((resolve,reject)=>{const tx=db.transaction(DB_STORE,'readwrite');tx.objectStore(DB_STORE).put(h,'downloads');tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});}
-async function getFolderHandle(){try{const db=await openHandleDB();return await new Promise((resolve,reject)=>{const q=db.transaction(DB_STORE).objectStore(DB_STORE).get('downloads');q.onsuccess=()=>resolve(q.result||null);q.onerror=()=>reject(q.error);});}catch(e){return null;}}
-async function permissionFor(h,ask=false){let p=await h.queryPermission({mode:'read'});if(p!=='granted'&&ask)p=await h.requestPermission({mode:'read'});return p==='granted';}
-async function chooseDownloads(){
-  if(!window.showDirectoryPicker){$('status').textContent='Automatic folder access is not supported in this browser. Use the installed Chrome app or Manual Upload.';return;}
-  try{downloadsHandle=await window.showDirectoryPicker({mode:'read'});if(!await permissionFor(downloadsHandle,true)){$('status').textContent='Folder access permission was not granted.';return;}await saveFolderHandle(downloadsHandle);$('autoHint').textContent='Monitoring the selected Downloads folder while this app is open.';await scanDownloads();}
-  catch(e){if(e.name!=='AbortError')$('status').textContent='Could not access the selected folder: '+e.message;}
-}
-async function scanDownloads(){
-  if(!downloadsHandle||scanBusy||!$('autoToggle').checked)return;scanBusy=true;
-  try{
-    if(!await permissionFor(downloadsHandle,false)){ $('autoHint').textContent='Folder permission is needed. Click Select Downloads Folder and grant access.';return; }
-    const entries=[];
-    for await(const [name,h] of downloadsHandle.entries()){
-      if(h.kind!=='file'||!name.toLowerCase().endsWith('.pdf'))continue;
-      try{const f=await h.getFile();if(f.size>0)entries.push({file:f,modified:f.lastModified});}catch(e){}
-    }
-    entries.sort((a,b)=>b.modified-a.modified);
-    let foundS=null,foundC=null;
-    for(const item of entries){
-      if(foundS&&foundC)break;
-      try{const lines=await readLines(item.file),all=lines.join('\n');
-        if(!foundC&&/CASH REGISTER/i.test(all))foundC={data:parseCash(lines),file:item.file};
-        else if(!foundS&&/Sales ?& ?Sales ?Return/i.test(all))foundS={data:parseSales(lines),file:item.file};
-      }catch(e){}
-    }
-    if(!foundS||!foundC){$('status').textContent='Waiting for both latest reports. '+(!foundS?'Sales & Sales Return PDF missing. ':'')+(!foundC?'Cash Register PDF missing.':'');return;}
-    const sd=foundS.data.period,cd=foundC.data.period;
-    if(!sd||!cd||sd!==cd){sales=null;cash=null;show();$('status').textContent='Report date mismatch. Sales: '+(sd||'not found')+' | Cash Register: '+(cd||'not found')+'. Download the matching reports.';return;}
-    const key=[foundS.file.name,foundS.file.lastModified,foundS.file.size,foundC.file.name,foundC.file.lastModified,foundC.file.size].join('|');
-    if(key!==lastPairKey){sales=foundS.data;cash=foundC.data;lastPairKey=key;show();$('status').textContent='Automatically detected latest matching reports for '+sd+'.';}
-  }catch(e){$('status').textContent='Automatic detection error: '+e.message;}
-  finally{scanBusy=false;}
-}
-function updateMode(){const on=$('autoToggle').checked;$('manualArea').style.display=on?'none':'block';$('folderBtn').style.display=on?'inline-block':'none';$('autoHint').style.display=on?'block':'none';$('autoToggle').parentElement.lastChild.textContent=on?' Auto Detection (ON)':' Auto Detection (OFF)';if(on){if(downloadsHandle)scanDownloads();else $('status').textContent='Select your Downloads folder to enable automatic detection.';}}
-$('autoToggle').onchange=updateMode;
-$('folderBtn').onclick=chooseDownloads;
-$('files').onchange=e=>{if(!$('autoToggle').checked)load([...e.target.files]);e.target.value='';};
-(async()=>{if(window.showDirectoryPicker){downloadsHandle=await getFolderHandle();if(downloadsHandle&&await permissionFor(downloadsHandle,false)){$('autoHint').textContent='Monitoring your previously selected Downloads folder while this app is open.';scanDownloads();}}setInterval(()=>{if($('autoToggle').checked)scanDownloads();},5000);})();
-addEventListener('dragover',e=>{if(!$('autoToggle').checked)e.preventDefault();});
-addEventListener('drop',e=>{if(!$('autoToggle').checked){e.preventDefault();load([...e.dataTransfer.files]);}});
+$('files').onchange=e=>{load([...e.target.files]);e.target.value='';};
+addEventListener('dragover',e=>e.preventDefault());
+addEventListener('drop',e=>{e.preventDefault();load([...e.dataTransfer.files]);});
 </script></body></html>
