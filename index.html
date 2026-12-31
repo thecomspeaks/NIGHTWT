@@ -4,13 +4,13 @@ body{font-family:Arial,sans-serif;background:#f5f5f2;color:#161616;margin:0;padd
 main{max-width:1100px;margin:auto}h1{font-size:22px;margin:4px 0 12px}
 #drop{display:block;border:2px dashed #8a6d1d;border-radius:10px;background:#fff;padding:18px;text-align:center;cursor:pointer}
 #status{margin:10px 0;font-size:14px}
-table{width:100%;border-collapse:collapse;background:#fff;font-size:28px}
+table{width:100%;border-collapse:collapse;background:#fff;font-size:19px}
 th,td{border:1px solid #999;padding:4px 8px;text-align:center;white-space:nowrap}
-th{background:#e8efe4;font-size:17px}td{font-weight:bold;font-variant-numeric:tabular-nums}
+th{background:#e8efe4;font-size:13px}td{font-weight:bold;font-variant-numeric:tabular-nums}
 .scroll{overflow-x:auto}
 .note{font-size:13px;margin-top:10px}.warn{background:#ffe9e6;border:1px solid #c0392b;padding:8px 10px;border-radius:6px;margin-top:8px;font-size:14px}
-button{font-size:19px;padding:11px 20px;margin:10px 8px 0 0}
-h3{font-size:24px;margin:22px 0 6px}
+button{font-size:15px;padding:9px 16px;margin:10px 8px 0 0}
+h3{font-size:18px;margin:22px 0 6px}
 td.blank{min-width:110px}
 #paper{margin-top:14px;font-size:15px;border:1px solid #999;background:#fff;border-radius:6px}
 #paper label{display:inline-block;margin-right:14px}
@@ -18,20 +18,20 @@ td.blank{min-width:110px}
 @media print{#drop,button,#status,#paper{display:none}body{background:#fff}
 body[class]:not([class=""]){padding:0;margin:0}body[class]:not([class=""]) main{display:none}
 body[class]:not([class=""]) #slip{display:block;color:#000}}
-h2.title{margin:0;text-align:center;font-size:26pt}
-p.date{margin:1mm 0 2mm;text-align:center;font-size:15pt;font-weight:bold}
+h2.title{margin:0;text-align:center;font-size:16pt}
+p.date{margin:1mm 0 2mm;text-align:center;font-size:10pt}
 .sheet{break-inside:avoid}
-.sheet h4{margin:5mm 0 1.5mm;font-size:18pt}
-.sheet table{width:calc(100% - 1mm);margin:0 auto 1.5mm;table-layout:auto}
-.sheet th,.sheet td{border:1px solid #000;padding:.5mm .6mm}
-.sheet th{font-size:12pt;white-space:normal;height:9mm;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-.sheet td{height:13mm}.sheet td.blank{min-width:30mm}
-body.half h2.title{font-size:20pt}body.half p.date{font-size:11pt;margin:0}
-body.half .sheet h4{font-size:13pt;margin:1.5mm 0 .5mm}
-body.half .sheet th{font-size:9.5pt;height:7mm;padding:.2mm .5mm;line-height:1.05}
-body.half .sheet td{height:9.5mm;padding:.2mm .5mm}
-body.half .sheet td.blank{min-width:28mm}
+.sheet h4{margin:3mm 0 1mm;font-size:12pt}
+.sheet table{width:calc(100% - 1mm);margin:0 auto;table-layout:auto;font-size:9.5pt}
+.sheet th,.sheet td{border:1px solid #000;padding:.8mm .3mm}
+.sheet th{font-size:7pt;white-space:normal;height:6mm;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.sheet td{height:8mm}.sheet td.blank{min-width:24mm}
+body.half h2.title{font-size:13pt}body.half p.date{font-size:8pt;margin:0}
+body.half .sheet h4{font-size:9pt;margin:1.5mm 0 .5mm}
+body.half .sheet table{font-size:8.5pt}
+body.half .sheet th{font-size:6.5pt;height:5.5mm;padding:.3mm}body.half .sheet td{padding:.3mm;height:7mm}
 body.half #slip{height:140mm;border-bottom:1px dashed #777}
+body.half .sheet td.blank{min-width:22mm}
 body.slip .slippage{box-sizing:border-box;width:100mm;height:59mm;padding:2mm 3mm;overflow:hidden;break-after:page}
 body.slip .slippage:last-child{break-after:auto}
 body.slip h2.title{font-size:10pt}body.slip p.date{font-size:8pt;margin:.3mm 0 0}
@@ -197,24 +197,18 @@ function show(){
     if(c.gross!==s.gross)warn.push('Total gross weight does not match between the two PDFs.');
   }
   const period=(s||c).period;
-  const table=(a,max)=>{
-    const chars=a.reduce((n,r)=>n+Math.max(r[1].length,4),0);
-    const fs=max?Math.min(max,(192-a.length*2)/(chars*0.2)).toFixed(1):0;
-    return '<table><tr>'+a.map(r=>'<th>'+r[0]+'</th>').join('')+'</tr><tr>'+a.map(r=>'<td'+(r[1]===''?' class="blank"':'')+(fs?' style="font-size:'+fs+'pt"':'')+'>'+r[1]+'</td>').join('')+'</tr></table>';
-  };
-  // the long Josepettan row is shown as two lines so the text can be large
-  const parts=sh=>sh.cls==='main'?[sh.rows.slice(0,6),sh.rows.slice(6)]:[sh.rows];
-  const wrap=sh=>'<div class="scroll">'+parts(sh).map(a=>table(a)).join('')+'</div>';
+  const table=a=>'<table><tr>'+a.map(r=>'<th>'+r[0]+'</th>').join('')+'</tr><tr>'+a.map(r=>'<td'+(r[1]===''?' class="blank"':'')+'>'+r[1]+'</td>').join('')+'</tr></table>';
+  const wrap=a=>'<div class="scroll">'+table(a)+'</div>';
   const head='<h2 class="title">Jos Alukkas Tenkasi Report</h2><p class="date">Date: '+period+(warn.length?' — CHECK WARNINGS':'')+'</p>';
   const block=sh=>'<section class="sheet"><h4>'+sh.name+'</h4>'
-    +parts(sh).map(a=>table(a,{a4:24,half:18,slip:0}[paper])).join('')+'</section>';
+    +(sh.cls==='main'&&paper==='slip'?table(sh.rows.slice(0,6))+table(sh.rows.slice(6)):table(sh.rows))+'</section>';
   // A4 and half A4: everything on one page. Slip: one small slip per sheet.
   const pages=list=>paper==='slip'?list.map(sh=>'<div class="slippage">'+head+block(sh)+'</div>'):[head,...list.map(block)];
   const radio=(v,t)=>'<label><input type="radio" name="paper" value="'+v+'"'+(paper===v?' checked':'')+'> '+t+'</label>';
   out.innerHTML='<p><b>Date: '+period+'</b></p>'+warn.map(w=>'<div class="warn">'+w.replace(/</g,'&lt;')+'</div>').join('')
     +'<fieldset id="paper"><legend>Print on</legend>'+radio('a4','Full A4')+radio('half','Half A4')+radio('slip','Slip 10×6 cm')+'</fieldset>'
     +'<button id="all">Print all 4 sheets together</button>'
-    +sheets.map((sh,i)=>'<h3>'+sh.name+'</h3>'+wrap(sh)+'<button data-print="'+i+'">Print</button><button data-copy="'+i+'">Copy</button>').join('')
+    +sheets.map((sh,i)=>'<h3>'+sh.name+'</h3>'+wrap(sh.rows)+'<button data-print="'+i+'">Print</button><button data-copy="'+i+'">Copy</button>').join('')
     +'<p class="note">Weights are gross grams after sales return. DMD CT = diamond + platinum carat. Gold excludes back chain and coins. Precious is also included in gold. % = gold sale ÷ exchange old gold × 100.</p>';
   out.querySelectorAll('input[name=paper]').forEach(x=>x.onchange=()=>paper=x.value);
   $('all').onclick=()=>printAs(paper,pages(sheets));
