@@ -134,7 +134,6 @@ function parseSales(lines){
     }
     if(!sec||w.length<5)continue;
     const g=w[1];sum+=g;
-    if(/^gold ?orn/i.test(sec)&&/Back ?Chain|B_Chain/i.test(l))r.gold-=g;
     if(!/precious|lux/i.test(sec)&&/Precious|\bLux|Lux(?=[A-Z])/.test(l))r.precious+=g;
     if(/^goldcoin/i.test(sec)){
       if(/\b24 ?K/i.test(l))r.coin24+=g;else if(/\b22 ?K/i.test(l))r.coin22+=g;
