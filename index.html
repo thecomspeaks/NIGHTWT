@@ -4,6 +4,10 @@ body{font-family:Arial,sans-serif;background:#f5f5f2;color:#161616;margin:0;padd
 main{max-width:1100px;margin:auto}h1{font-size:22px;margin:4px 0 12px}
 #drop{display:block;border:2px dashed #8a6d1d;border-radius:10px;background:#fff;padding:18px;text-align:center;cursor:pointer}
 #status{margin:10px 0;font-size:14px}
+#stock{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
+#stock div{flex:1;min-width:200px;background:#fff;border:1px solid #999;border-radius:8px;padding:10px;text-align:center;font-size:13px}
+#stock b{display:block;font-size:26px;margin-top:4px}
+#stock button{margin:0}
 table{width:100%;border-collapse:collapse;background:#fff;font-size:19px}
 th,td{border:1px solid #999;padding:4px 8px;text-align:center;white-space:nowrap}
 th{background:#e8efe4;font-size:13px}td{font-weight:bold;font-variant-numeric:tabular-nums}
@@ -15,7 +19,7 @@ td.blank{min-width:110px}
 #paper{margin-top:14px;font-size:15px;border:1px solid #999;background:#fff;border-radius:6px}
 #paper label{display:inline-block;margin-right:14px}
 #slip{display:none}
-@media print{#drop,button,#status,#paper{display:none}body{background:#fff}
+@media print{#stock,#drop,button,#status,#paper{display:none}body{background:#fff}
 body[class]:not([class=""]){padding:0;margin:0}body[class]:not([class=""]) main{display:none}
 body[class]:not([class=""]) #slip{display:block;color:#000}}
 h2.title{margin:0;text-align:center;font-size:16pt}
@@ -41,6 +45,7 @@ body.slip .sheet th{font-size:6pt;height:5.5mm;padding:.3mm}
 body.slip .sheet td{height:7.5mm;padding:.3mm}body.slip .sheet td.blank{min-width:14mm}
 </style></head><body><main>
 <h1>Jos Alukkas Tenkasi Report</h1>
+<div id="stock"><div>GOLD PHYSICAL STOCK<b id="goldNow">…</b></div><div>SILVER PHYSICAL STOCK<b id="silverNow">…</b></div><button id="refresh">Refresh</button></div>
 <label id="drop">Tap to choose both PDFs, or drop them here<br><small>Sales &amp; Sales Return + Cash Register</small><br><input id="files" type="file" accept=".pdf" multiple></label>
 <div id="status"></div><div id="out"></div>
 </main>
@@ -106,7 +111,7 @@ async function readLines(file){
   return lines;
 }
 // weights have exactly 3 decimals; kept as whole milligrams to avoid rounding errors
-const wts=s=>(s.match(/-?\d+\.\d{3}/g)||[]).map(x=>Math.round(parseFloat(x)*1000));
+const wts=s=>(s.match(/-?(?:\d{1,3}(?:,\d{2,3})+|\d+)\.\d{3}(?!\d)/g)||[]).map(x=>Math.round(parseFloat(x.replace(/,/g,''))*1000));
 function parseSales(lines){
   const r={gold:0,dmd:0,dmdct:0,plt:0,uncut:0,silver:0,precious:0,coin22:0,coin24:0,coinSub:0,gross:0,warn:[],period:'',seen:0};
   let sec='',sum=0;
@@ -150,7 +155,7 @@ function parseCash(lines){
   for(const l of lines){
     let m;
     if(m=l.match(/Date:\s*(\d\d)\/(\d\d)\/(\d{4})\s*--\s*(\d\d)\/(\d\d)\/(\d{4})/))r.period=`${m[3]}-${m[2]}-${m[1]} to ${m[6]}-${m[5]}-${m[4]}`;
-    if(m=l.match(/Old ?(Gold|Silver)\w*\D*?(\d+\.\d{3})/i))r[m[1].toLowerCase()==='gold'?'og':'os']+=Math.round(m[2]*1000);
+    if(m=l.match(/Old ?(Gold|Silver)\w*\D*?(\d[\d,]*\.\d{3})/i))r[m[1].toLowerCase()==='gold'?'og':'os']+=Math.round(m[2].replace(/,/g,'')*1000);
     if(m=l.match(/Extra Special Discount\D*([\d,]+\.\d\d)/i))r.extra=parseFloat(m[1].replace(/,/g,''));
     if(/^Sales Net Total/i.test(l))sale=wts(l)[0];
     if(/^Sales Return Net Total/i.test(l))ret=wts(l)[0]||0;
@@ -166,6 +171,26 @@ function printAs(paper,list){
 }
 const g=v=>(v/1000).toFixed(3);
 let paper='a4';
+// ===== GOOGLE SHEET LINK: paste your Apps Script web app URL between the quotes =====
+const SHEET_URL='https://script.google.com/macros/s/AKfycbxdrfzOWgsv9JYP995zCTCtSBnZLASmiC6BfM3tLNXET6Y4XILeFTfSqUxf9Szo89eunQ/exec';
+let stock=null,note='',busy=false;
+async function saveToSheet(){
+  if(!sales){note='Not saved: add the Sales PDF first.';return false;}
+  if(!SHEET_URL){note='Not saved: Google Sheet URL is not added in the code.';return false;}
+  const [from,to]=sales.period.split(' to ');
+  if(!from||from!==to){note='Not saved: the sales report must be for one day only.';return false;}
+  if(sales.warn.length&&!confirm('The sales report has warnings:\n'+sales.warn.join('\n')+'\n\nSave to the sheet anyway?')){note='Not saved to sheet.';return false;}
+  const used=sales,gold=(sales.gold+sales.coinSub)/1000,silver=sales.silver/1000;
+  note='Saving to sheet…';stock=null;show();
+  try{
+    const res=await(await fetch(SHEET_URL,{method:'POST',body:JSON.stringify({date:from,gold,silver})})).json();
+    if(!res.ok){note='Not saved: '+res.error;return false;}
+    if(used!==sales)return false;
+    stock={gold:res.goldStock,silver:res.silverStock};
+    showStock(res.goldStock,res.silverStock);
+    note='Saved for '+from+': gold '+gold.toFixed(3)+' g, silver '+silver.toFixed(3)+' g.';return true;
+  }catch(e){note='Not saved: could not reach the sheet. Check the internet and the URL.';return false;}
+}
 function show(){
   const out=$('out');out.innerHTML='';$('slip').innerHTML='';
   if(!sales&&!cash)return;
@@ -182,12 +207,12 @@ function show(){
       ['GOLD EXTRA DIS',c?'₹ '+c.extra.toLocaleString('en-IN',{minimumFractionDigits:2}):D],
       ['DMD EXTRA DIS','']]},
     {name:'SCM Sheet',cls:'short',rows:[
-      ['SALE',S('gold')],['PHYSICAL STOCK',''],['OLD',C('og')],['TM','']]},
+      ['SALE',S('gold')],['PHYSICAL STOCK',stock?Number(stock.gold).toFixed(3):''],['OLD',C('og')],['TM','']]},
     {name:'Bijuvettan Sheet',cls:'',rows:[
       ['GOLD',S('gold')],['DMD (CT)',S('dmdct')],['PT',S('plt')],['PRECIOUS',S('precious')],['SILVER',S('silver')],
       ['EXCHANGE OLD GOLD',C('og')],['%',pct]]},
     {name:'Silver Sheet',cls:'short',rows:[
-      ['SALE',S('silver')],['PHYSICAL STK',''],['OLD',C('os')]]}];
+      ['SALE',S('silver')],['PHYSICAL STK',stock?Number(stock.silver).toFixed(3):''],['OLD',C('os')]]}];
   const warn=[...(s?s.warn:[]),...(c?c.warn:[])];
   if(!s)warn.push('Sales & Sales Return PDF not added yet.');
   if(!c)warn.push('Cash Register PDF not added yet.');
@@ -206,17 +231,40 @@ function show(){
   const radio=(v,t)=>'<label><input type="radio" name="paper" value="'+v+'"'+(paper===v?' checked':'')+'> '+t+'</label>';
   out.innerHTML='<p><b>Date: '+period+'</b></p>'+warn.map(w=>'<div class="warn">'+w.replace(/</g,'&lt;')+'</div>').join('')
     +'<fieldset id="paper"><legend>Print on</legend>'+radio('a4','Full A4')+radio('half','Half A4')+radio('slip','Slip 10×6 cm')+'</fieldset>'
-    +'<button id="all">Print all 4 sheets together</button>'
+    +'<button id="save">Save to sheet</button><button id="all">Print all 4 sheets together</button><p><b>'+note.replace(/</g,'&lt;')+'</b></p>'
     +sheets.map((sh,i)=>'<h3>'+sh.name+'</h3>'+wrap(sh.rows)+'<button data-print="'+i+'">Print</button><button data-copy="'+i+'">Copy</button>').join('')
     +'<p class="note">Weights are gross grams after sales return. DMD CT = diamond + platinum carat. Gold excludes back chain and coins. Precious is also included in gold. % = gold sale ÷ exchange old gold × 100.</p>';
   out.querySelectorAll('input[name=paper]').forEach(x=>x.onchange=()=>paper=x.value);
-  $('all').onclick=()=>printAs(paper,pages(sheets));
-  out.querySelectorAll('[data-print]').forEach(b=>b.onclick=()=>printAs(paper,pages([sheets[b.dataset.print]])));
+  printNow=ids=>printAs(paper,pages(ids.map(i=>sheets[i])));
+  $('save').onclick=()=>run(null);
+  $('all').onclick=()=>run([0,1,2,3]);
+  out.querySelectorAll('[data-print]').forEach(b=>b.onclick=()=>run([+b.dataset.print]));
   out.querySelectorAll('[data-copy]').forEach(b=>b.onclick=()=>{const sh=sheets[b.dataset.copy];
     const t='Jos Alukkas Tenkasi - '+sh.name+'\nDate: '+period+'\n'+sh.rows.map(r=>r[0]).join('\t')+'\n'+sh.rows.map(r=>r[1]).join('\t');
     const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();document.execCommand('copy');a.remove();b.textContent='Copied';});
 }
+let printNow;
+function showStock(gold,silver){
+  const f=v=>typeof v==='number'?v.toFixed(3)+' g':'Not available';
+  $('goldNow').textContent=f(gold);$('silverNow').textContent=f(silver);
+}
+async function loadStock(){
+  $('goldNow').textContent=$('silverNow').textContent='Loading…';
+  try{
+    const res=await(await fetch(SHEET_URL+'?t='+Date.now())).json();
+    showStock(res.goldStock,res.silverStock);
+  }catch(e){showStock();}
+}
+$('refresh').onclick=loadStock;
+loadStock();
+// save first, then print with the new physical stock
+async function run(ids){
+  if(busy)return;busy=true;
+  const ok=await saveToSheet();busy=false;show();
+  if(ids&&(ok||confirm(note+'\n\nPrint anyway?')))printNow(ids);
+}
 async function load(files){
+  stock=null;note='';
   const msg=[];$('status').textContent='Reading…';
   for(const f of files){
     try{const l=await readLines(f),all=l.join('\n');
